@@ -16,6 +16,7 @@ const {
   buildDeviceTimeAnsMac,
   uplinkHasDeviceTimeReq,
   buildLinkCheckAnsMac,
+  us915DownlinkRfch,
   shouldResendSameJoinAccept,
 } = require('./lib/lorawan-class-behavior.cjs');
 const { syncDeviceTemplateFromCatalog } = require('./lib/auto-fleet-sync.cjs');
@@ -381,17 +382,7 @@ function buildTxpk(phy, rxpk, opts) {
   const isUs915 = isUs915Plan(opts, rxpk);
 
   const r2 = rx2Defaults(isUs915);
-  let rfch = rxpk && rxpk.rfch != null ? Number(rxpk.rfch) : 0;
-  /** TX RX2 US915 (~923 MHz): `imme`, clase C por `tmst`, o cadena distinta al uplink. Defecto **rfch 0** (Milesight UG65 típico con `SYSCOM_LNS_TX_RFCH_IMME_US915=0`). */
-  if ((useImme || useGatewayTmstClassC) && isUs915 && Number(r2.freq) >= 920) {
-    const rawRf = process.env.SYSCOM_LNS_TX_RFCH_IMME_US915;
-    if (rawRf != null && String(rawRf).trim() !== '') {
-      const forced = parseInt(String(rawRf).trim(), 10);
-      if (Number.isFinite(forced) && forced >= 0 && forced <= 7) rfch = forced;
-    } else {
-      rfch = 0;
-    }
-  }
+  const rfch = rxpk && rxpk.rfch != null ? Number(rxpk.rfch) : 0;
   const omitCodr500 =
     String(process.env.SYSCOM_LNS_TXPK_OMIT_CODR_BW500 || '').trim() === '1' &&
     String(r2.datr || '').includes('BW500');
@@ -410,6 +401,7 @@ function buildTxpk(phy, rxpk, opts) {
     base.freq = r2.freq;
     base.datr = r2.datr;
     if (!omitCodr500) base.codr = r2.codr;
+    if (isUs915) base.rfch = us915DownlinkRfch(base.freq, base.rfch, process.env.SYSCOM_LNS_TX_RFCH_IMME_US915);
     return { txpk: base };
   }
 
@@ -441,6 +433,7 @@ function buildTxpk(phy, rxpk, opts) {
         base.codr = String(rxpk.codr || '4/5');
       }
     }
+    if (isUs915) base.rfch = us915DownlinkRfch(base.freq, base.rfch, process.env.SYSCOM_LNS_TX_RFCH_IMME_US915);
     return { txpk: base };
   }
 
@@ -448,6 +441,7 @@ function buildTxpk(phy, rxpk, opts) {
   base.freq = r2.freq;
   base.datr = r2.datr;
   if (!omitCodr500) base.codr = r2.codr;
+  if (isUs915) base.rfch = us915DownlinkRfch(base.freq, base.rfch, process.env.SYSCOM_LNS_TX_RFCH_IMME_US915);
   return { txpk: base };
 }
 
@@ -2456,6 +2450,7 @@ function createLorawanLnsEngine(ctx) {
         }
       }
       if (!omitCodr500) tx.codr = r2.codr;
+      if (isUs) tx.rfch = us915DownlinkRfch(tx.freq, tx.rfch, process.env.SYSCOM_LNS_TX_RFCH_IMME_US915);
     } else if (Number.isFinite(prevTmst) && prevTmst > 0) {
       delete tx.imme;
       tx.tmst = prevTmst >>> 0;
@@ -2575,15 +2570,7 @@ function createLorawanLnsEngine(ctx) {
       tx.freq = r2.freq;
       tx.datr = r2.datr;
       if (!omitCodr500) tx.codr = r2.codr;
-      if (isUs && Number(r2.freq) >= 920) {
-        const rawRf = process.env.SYSCOM_LNS_TX_RFCH_IMME_US915;
-        if (rawRf != null && String(rawRf).trim() !== '') {
-          const forced = parseInt(String(rawRf).trim(), 10);
-          if (Number.isFinite(forced) && forced >= 0 && forced <= 7) tx.rfch = forced;
-        } else {
-          tx.rfch = 0;
-        }
-      }
+      if (isUs) tx.rfch = us915DownlinkRfch(tx.freq, tx.rfch, process.env.SYSCOM_LNS_TX_RFCH_IMME_US915);
     } else if (cls === 'A' && classATmst > 0 && !classAStale) {
       const rxDelaySec = resolveClassARxDelaySec(session, gwBandU);
       const win = classARxWindowMode();
@@ -2605,26 +2592,21 @@ function createLorawanLnsEngine(ctx) {
         }
       }
       if (!omitCodr500) tx.codr = r2.codr;
+      if (isUs) tx.rfch = us915DownlinkRfch(tx.freq, tx.rfch, process.env.SYSCOM_LNS_TX_RFCH_IMME_US915);
     } else if (cls === 'A') {
       /**
        * No pasar a `imme` (el medidor clase A no está escuchando en continuo).
        * Si el tmst ya es viejo el GW marcará TOO_LATE; reencolar al próximo uplink es correcto.
+       * La cadena de 923 MHz sí se corrige: un `rfch` de uplink deja el TX sin salir.
        */
+      if (isUs) tx.rfch = us915DownlinkRfch(tx.freq, tx.rfch, process.env.SYSCOM_LNS_TX_RFCH_IMME_US915);
     } else {
       tx.imme = true;
       delete tx.tmst;
       tx.freq = r2.freq;
       tx.datr = r2.datr;
       if (!omitCodr500) tx.codr = r2.codr;
-      if (isUs && Number(r2.freq) >= 920) {
-        const rawRf = process.env.SYSCOM_LNS_TX_RFCH_IMME_US915;
-        if (rawRf != null && String(rawRf).trim() !== '') {
-          const forced = parseInt(String(rawRf).trim(), 10);
-          if (Number.isFinite(forced) && forced >= 0 && forced <= 7) tx.rfch = forced;
-        } else {
-          tx.rfch = 0;
-        }
-      }
+      if (isUs) tx.rfch = us915DownlinkRfch(tx.freq, tx.rfch, process.env.SYSCOM_LNS_TX_RFCH_IMME_US915);
     }
 
     if (String(process.env.SYSCOM_LNS_LOG_DOWNLINK_SCHEDULE || '').trim() === '1') {

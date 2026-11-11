@@ -190,6 +190,26 @@ const GPS_LEAP_SECONDS = 18;
 const LINK_CHECK_ANS_CID = 0x02;
 
 /**
+ * Bajada US915 en 923 MHz (RX1/RX2). El UG65 no transmite esa frecuencia en el
+ * `rfch` del uplink (suele ser 1). La cadena 0 es la que sí sale en ese gateway.
+ * Sin esto el ACK y el LinkCheckAns no salen, el clase A reintenta el join y queda fuera de línea.
+ * @param {number} freqMhz
+ * @param {number} uplinkRfch
+ * @param {string|undefined} envOverride `SYSCOM_LNS_TX_RFCH_IMME_US915`
+ */
+function us915DownlinkRfch(freqMhz, uplinkRfch, envOverride) {
+  const freq = Number(freqMhz);
+  const up = Number(uplinkRfch);
+  const fallback = Number.isFinite(up) && up >= 0 && up <= 7 ? up : 0;
+  if (!Number.isFinite(freq) || freq < 920) return fallback;
+  if (envOverride != null && String(envOverride).trim() !== '') {
+    const forced = parseInt(String(envOverride).trim(), 10);
+    if (Number.isFinite(forced) && forced >= 0 && forced <= 7) return forced;
+  }
+  return 0;
+}
+
+/**
  * @param {number} margin 0..254 (dB)
  * @param {number} gwCnt gateways que oyeron el uplink
  * @returns {Buffer}
@@ -357,5 +377,6 @@ module.exports = {
   uplinkHasDeviceTimeReq,
   LINK_CHECK_ANS_CID,
   buildLinkCheckAnsMac,
+  us915DownlinkRfch,
   shouldResendSameJoinAccept,
 };

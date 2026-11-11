@@ -155,7 +155,7 @@ test('Downlink clase A: RX1 sigue el uplink de ese nodo, no el último RX del ga
       tmst: 6_000_000,
       freq: 923.3,
       datr: 'SF10BW500',
-      rfch: 0,
+      rfch: 1,
       powe: 14,
       modu: 'LORA',
       ipol: true,
@@ -174,6 +174,7 @@ test('Downlink clase A: RX1 sigue el uplink de ese nodo, no el último RX del ga
     })
   );
   assert.equal(out.txpk.imme, false);
+  assert.equal(out.txpk.rfch, 0);
   assert.equal(
     Number(out.txpk.tmst),
     6_000_000,

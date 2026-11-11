@@ -239,6 +239,13 @@ test('DeviceTimeReq FPort 0 0x0D exige DeviceTimeAns, no un ACK vacío', () => {
   assert.equal(lora_packet.verifyMIC(pkt, nwk, undefined, Buffer.from('0000', 'hex')), true);
 });
 
+test('US915: la bajada de 923 MHz no hereda el rfch del uplink', () => {
+  const { us915DownlinkRfch } = require('../lib/lorawan-class-behavior.cjs');
+  assert.equal(us915DownlinkRfch(923.9, 1, undefined), 0);
+  assert.equal(us915DownlinkRfch(904.6, 1, undefined), 1);
+  assert.equal(us915DownlinkRfch(923.3, 1, '0'), 0);
+});
+
 test('LinkCheckAns y reenvío del mismo Join-Accept', () => {
   const {
     buildLinkCheckAnsMac,
