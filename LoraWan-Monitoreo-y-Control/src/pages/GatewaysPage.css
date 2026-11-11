@@ -96,7 +96,44 @@
 }
 
 .gateways-modal {
-  max-width: 520px;
+  max-width: 560px;
+}
+
+.gw-forwarder-card {
+  margin: 0 0 1rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--bg-card) 82%, #0c6f68 18%);
+}
+
+.gw-forwarder-card__title {
+  margin: 0 0 0.35rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.gw-forwarder-card p {
+  margin: 0 0 0.55rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.gw-forwarder-card ol {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.28rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.gw-forwarder-card code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.78rem;
 }
 
 .gw-modal-hint {

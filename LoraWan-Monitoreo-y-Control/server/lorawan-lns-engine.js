@@ -661,6 +661,22 @@ function linkCheckAnsToDeviceEnabled() {
   return String(process.env.SYSCOM_LNS_LINK_CHECK_ANS || '1').trim() !== '0';
 }
 
+/**
+ * Margen del LinkCheckAns (0..254 dB). Con SNR del uplink se usa ese valor,
+ * como hace un LNS (Datacake / ChirpStack). `SYSCOM_LNS_LINK_CHECK_ANS_MARGIN`
+ * solo si está definido: si no, un 10 fijo no describe el enlace real.
+ */
+function linkCheckMarginDb(snr) {
+  const raw = process.env.SYSCOM_LNS_LINK_CHECK_ANS_MARGIN;
+  if (raw != null && String(raw).trim() !== '') {
+    const n = parseInt(String(raw).trim(), 10);
+    return Math.max(0, Math.min(254, Number.isFinite(n) ? n : 0));
+  }
+  const s = Number(snr);
+  if (!Number.isFinite(s)) return 10;
+  return Math.max(0, Math.min(254, Math.round(s)));
+}
+
 function deviceTimeAnsToDeviceEnabled() {
   return String(process.env.SYSCOM_LNS_DEVICE_TIME_ANS || '1').trim() !== '0';
 }
@@ -1093,7 +1109,7 @@ function createLorawanLnsEngine(ctx) {
     });
   }
 
-  function macAnswerForUplink(packet, fPort, plain) {
+  function macAnswerForUplink(packet, fPort, plain, snr) {
     const parts = [];
     if (deviceTimeAnsToDeviceEnabled() && uplinkHasDeviceTimeReq(fPort, plain, packet && packet.FOpts)) {
       parts.push(buildDeviceTimeAnsMac());
@@ -1101,7 +1117,7 @@ function createLorawanLnsEngine(ctx) {
     if (linkCheckAnsToDeviceEnabled() && otaaUplinkHasLinkCheckReq(packet, fPort, plain)) {
       parts.push(
         buildLinkCheckAnsMac(
-          Math.max(0, Math.min(254, envInt('SYSCOM_LNS_LINK_CHECK_ANS_MARGIN', 10))),
+          linkCheckMarginDb(snr),
           Math.max(0, Math.min(255, envInt('SYSCOM_LNS_LINK_CHECK_ANS_GW_CNT', 1)))
         )
       );
@@ -1113,13 +1129,15 @@ function createLorawanLnsEngine(ctx) {
    * Una sola trama en RX1 (prioridad por encima de un clase C ya encolado).
    * Milesight cuenta como fallo cualquier RX1 que no traiga LinkCheckAns.
    */
-  function enqueueClassAMacDownlink(userId, devEui, payloadBuf) {
+  function enqueueClassAMacDownlink(userId, devEui, payloadBuf, extra) {
     const ackOnly = !payloadBuf || !payloadBuf.length;
+    const adr = extra && Object.prototype.hasOwnProperty.call(extra, 'adr') ? Boolean(extra.adr) : undefined;
     return enqueueAppDownlink(userId, devEui, 0, ackOnly ? Buffer.alloc(0) : payloadBuf, {
       skipTxAckTrack: true,
       fromUplinkFlush: true,
       ackOnly,
       priority: classAUplinkFlushPriority(0),
+      ...(adr != null ? { adr } : {}),
     });
   }
 
@@ -1576,6 +1594,8 @@ function createLorawanLnsEngine(ctx) {
     session.lastRxRfch = rxpk.rfch != null ? Number(rxpk.rfch) : null;
     session.lastUplinkWallMs = Date.now();
     scheduleClassCNotBeforeMs(ownerUserId, gatewayEuiNorm, Date.now() + getClassCPostUplinkQuietMs());
+    const uplinkAdr = typeof p.getFCtrlADR === 'function' && p.getFCtrlADR();
+    const uplinkSnr = rxpk && rxpk.lsnr != null ? Number(rxpk.lsnr) : null;
     const uplinkConfirmed = p.isConfirmed() && p.getDir() === 'up';
     session.pendingMacAck = uplinkConfirmed || session.pendingMacAck;
 
@@ -1611,10 +1631,10 @@ function createLorawanLnsEngine(ctx) {
      */
     if (duplicateFcnt) {
       console.warn('[LNS] Duplicado FCnt (reemisión); sin historial ni downlink de aplicación', fcnt32, devEui);
-      const macOnRetry = macAnswerForUplink(p, fPort, plain);
+      const macOnRetry = macAnswerForUplink(p, fPort, plain, uplinkSnr);
       if (macOnRetry || session.pendingMacAck) {
         try {
-          const ackSent = enqueueClassAMacDownlink(ownerUserId, devEui, macOnRetry);
+          const ackSent = enqueueClassAMacDownlink(ownerUserId, devEui, macOnRetry, { adr: uplinkAdr });
           if (ackSent && ackSent.macAckIncluded) session.pendingMacAck = false;
           if (ackSent && ackSent.fCnt != null) session.fcntDown = ackSent.fCnt;
           store.lnsUpdateSessionAfterUplink(devEui, session);
@@ -1665,7 +1685,7 @@ function createLorawanLnsEngine(ctx) {
       queueFreshTimewaveCloseIfNeeded(ownerUserId, devEui, twDecoded);
     }
     /** DeviceTimeAns + LinkCheckAns en la misma trama. Milesight manda LinkCheckReq en FPort 0; un segundo PULL_RESP llega tarde y el nodo se reinicia. */
-    const macAnswer = macAnswerForUplink(p, fPort, plain);
+    const macAnswer = macAnswerForUplink(p, fPort, plain, uplinkSnr);
     const macFOpts = macAnswer && macAnswer.length > 0 && macAnswer.length <= 15 ? macAnswer : null;
     const peekValve =
       typeof store.lnsPeekOldestDeferredAppDownlink === 'function'
@@ -1691,6 +1711,7 @@ function createLorawanLnsEngine(ctx) {
       } else {
         flushed = tryFlushOneDeferredAppDownlinkAfterUplink(ownerUserId, devEui, false, {
           ...(macFOpts ? { macFOpts } : {}),
+          adr: uplinkAdr,
         });
         if (flushed && queuedIsTimewaveValve) noteTimewaveValveAppFlush(ownerUserId, devEui);
         if (flushed && flushed.macAckIncluded) session.pendingMacAck = false;
@@ -1709,6 +1730,7 @@ function createLorawanLnsEngine(ctx) {
       if (stillQueued) {
         flushed = tryFlushOneDeferredAppDownlinkAfterUplink(ownerUserId, devEui, false, {
           ...(macFOpts ? { macFOpts } : {}),
+          adr: uplinkAdr,
         });
         if (flushed && queuedIsTimewaveValve) noteTimewaveValveAppFlush(ownerUserId, devEui);
         if (flushed && flushed.macAckIncluded) session.pendingMacAck = false;
@@ -1718,7 +1740,7 @@ function createLorawanLnsEngine(ctx) {
     let macAnsSent = false;
     if (!flushed && macAnswer) {
       try {
-        const macSent = enqueueClassAMacDownlink(ownerUserId, devEui, macAnswer);
+        const macSent = enqueueClassAMacDownlink(ownerUserId, devEui, macAnswer, { adr: uplinkAdr });
         macAnsSent = true;
         if (macSent && macSent.macAckIncluded) session.pendingMacAck = false;
         if (macSent && macSent.fCnt != null) session.fcntDown = macSent.fCnt;
@@ -1740,7 +1762,7 @@ function createLorawanLnsEngine(ctx) {
       })
     ) {
       try {
-        const ackSent = enqueueClassAMacDownlink(ownerUserId, devEui, null);
+        const ackSent = enqueueClassAMacDownlink(ownerUserId, devEui, null, { adr: uplinkAdr });
         if (ackSent && ackSent.macAckIncluded) session.pendingMacAck = false;
         if (ackSent && ackSent.fCnt != null) session.fcntDown = ackSent.fCnt;
         console.log('[LNS] ACK MAC (sin payload de app) tras uplink confirmado →', devEui);
@@ -1863,6 +1885,7 @@ function createLorawanLnsEngine(ctx) {
       fPending: queuedCount > 1,
       fromUplinkFlush: true,
       ...(macFOpts ? { macFOpts } : {}),
+      ...(extraOpts && Object.prototype.hasOwnProperty.call(extraOpts, 'adr') ? { adr: Boolean(extraOpts.adr) } : {}),
     };
     try {
       let sent;
@@ -2091,8 +2114,16 @@ function createLorawanLnsEngine(ctx) {
     const downFields = {
       MType: mType,
       DevAddr: Buffer.from(session.devAddr, 'hex'),
-      /** ADR en 1: el servidor sigue a cargo del data rate y el nodo no rearranca el plan de canales. */
-      FCtrl: { ADR: true, ACK: macAck, FPending: Boolean(opt.fPending) },
+      /**
+       * El bit ADR de la bajada copia el del uplink (Datacake / ChirpStack).
+       * Forzarlo en 1 enciende ADR en un clase A que lo trae apagado: sin LinkADRReq
+       * el nodo cambia de canal y deja de caer en el gateway. Sin uplink reciente se mantiene en 1.
+       */
+      FCtrl: {
+        ADR: opt.adr != null ? Boolean(opt.adr) : true,
+        ACK: macAck,
+        FPending: Boolean(opt.fPending),
+      },
       FCnt: nextDown,
       FPort: ackOnly ? 0 : fPort,
       payload: ackOnly ? Buffer.alloc(0) : payloadBuf,

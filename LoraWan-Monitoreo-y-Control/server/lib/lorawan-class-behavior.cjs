@@ -182,8 +182,12 @@ const DEVICE_TIME_CID = 0x0d;
 const GPS_UNIX_OFFSET_SEC = 315964800;
 const GPS_LEAP_SECONDS = 18;
 
-/** LinkCheckAns: CID 0x03 + margin + GwCnt. */
-const LINK_CHECK_ANS_CID = 0x03;
+/**
+ * LinkCheckAns (LoRaWAN 1.0.x, bajada): CID 0x02 + margin + GwCnt.
+ * 0x03 en bajada es LinkADRReq (máscara de canales / DR). Con 0x03 el nodo
+ * no ve el LinkCheckAns, cuenta fallo y tras 2–3 uplinks reintenta OTAA o se calla.
+ */
+const LINK_CHECK_ANS_CID = 0x02;
 
 /**
  * @param {number} margin 0..254 (dB)

@@ -112,6 +112,7 @@ const DeviceDashboardModal = ({ device: initialDevice, onClose }) => {
   };
 
   const headerVisuallyOnline = isDeviceVisuallyOnline(localDevice);
+  const lwClass = String(localDevice.lorawanClass || '').trim().toUpperCase();
 
   return (
     <div className="modal-overlay dashboard-overlay">
@@ -121,6 +122,12 @@ const DeviceDashboardModal = ({ device: initialDevice, onClose }) => {
             <div className="title-group">
               <h2>{localDevice.name || t('devices.unnamed')}</h2>
               <span className="sn-badge">{localDevice.sn}</span>
+              {lwClass === 'A' ? (
+                <p className="device-class-a-note">
+                  Clase A: el equipo solo escucha unos segundos después de cada reporte. El comando queda en cola
+                  hasta el próximo uplink.
+                </p>
+              ) : null}
             </div>
             <div className="status-badge-container">
               <span className={`status-pill ${headerVisuallyOnline ? 'online' : 'offline'}`}>

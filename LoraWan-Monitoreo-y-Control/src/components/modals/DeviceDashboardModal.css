@@ -35,6 +35,14 @@
   border-bottom: 1px solid var(--border-color);
 }
 
+.device-class-a-note {
+  margin: 6px 0 0;
+  max-width: 40rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
 .device-id-info {
   display: flex;
   align-items: center;

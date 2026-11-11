@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import FormToast from '../components/FormToast';
 import { getDuplicateEntityNotice } from '../utils/duplicateEntityNotice';
 import { LORAWAN_GATEWAY_BAND_OPTIONS, LORAWAN_GATEWAY_BAND_VALUES } from '../constants/lorawanGatewayBands';
+import { getPublicServerOrigin } from '../config/apiBase';
 import { hexDigitsBorderClass, requiredTrimBorderClass } from '../utils/formFieldBorderClasses';
 import '../components/modals/DeviceActionsModal.css';
 import './DeviceList.css';
@@ -34,6 +35,14 @@ function euiHexBytes(hex) {
 function labelForBand(stored) {
   const o = LORAWAN_GATEWAY_BAND_OPTIONS.find((x) => x.value === stored);
   return o ? o.label : stored || '—';
+}
+
+function lnsUdpHost() {
+  try {
+    return new URL(getPublicServerOrigin()).hostname;
+  } catch {
+    return String(getPublicServerOrigin() || '').replace(/^https?:\/\//, '').split('/')[0];
+  }
 }
 
 const GatewaysPage = () => {
@@ -368,6 +377,21 @@ const GatewaysPage = () => {
                     El EUI del gateway lo proporciona el fabricante o viene impreso en el equipo.
                   </p>
                 </div>
+                <aside className="gw-forwarder-card">
+                  <p className="gw-forwarder-card__title">El gateway solo reenvía</p>
+                  <p>
+                    El servidor de red es esta plataforma. En el UG65 deja el destino embebido apagado y apunta el
+                    packet forwarder Semtech aquí.
+                  </p>
+                  <ol>
+                    <li>Packet Forwarder, Multi-Destination, tipo Semtech, dirección personalizada.</li>
+                    <li>
+                      Servidor <code>{lnsUdpHost()}</code>, puerto UDP <code>1700</code>.
+                    </li>
+                    <li>Quita la marca del destino que trae el gateway de fábrica.</li>
+                    <li>La frecuencia de abajo tiene que ser la misma del gateway y de los sensores.</li>
+                  </ol>
+                </aside>
                 <div className="form-group">
                   <label htmlFor="gw-freq">Frecuencia</label>
                   <select

@@ -246,7 +246,7 @@ test('LinkCheckAns y reenvío del mismo Join-Accept', () => {
     uplinkHasDeviceTimeReq,
   } = require('../lib/lorawan-class-behavior.cjs');
   const ans = buildLinkCheckAnsMac(10, 1);
-  assert.deepEqual([...ans], [0x03, 10, 1]);
+  assert.deepEqual([...ans], [0x02, 10, 1]);
   assert.equal(buildLinkCheckAnsMac(300, -2)[1], 254);
   assert.equal(buildLinkCheckAnsMac(300, -2)[2], 0);
   const fresh = { fcntUp: -1, lastUplinkWallMs: 1_000 };
