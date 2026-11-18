@@ -91,6 +91,57 @@ function downlinkPullRespUsesClassCGwFloor(cls) {
 }
 
 /**
+ * Silencio mínimo antes de un `imme` de clase C.
+ * Tiene que cubrir RX1+RX2 del último uplink: en US915 RX1 abre a los 5 s.
+ * Un hueco de 2.5 s pide TX mientras el UG65 sigue en esa ventana y responde TOO_EARLY.
+ *
+ * @param {number} configuredQuietMs `SYSCOM_LNS_CLASS_C_POST_UPLINK_MS`
+ * @param {number|null|undefined} rxDelaySec
+ * @param {number} [rx2AfterRx1Sec]
+ * @param {number} [guardMs]
+ * @returns {number}
+ */
+function classCImmeQuietMs(configuredQuietMs, rxDelaySec, rx2AfterRx1Sec, guardMs) {
+  const configured = Number(configuredQuietMs);
+  const cfg = Number.isFinite(configured) && configured > 0 ? configured : 0;
+  const delaySec = Math.max(1, Math.min(15, Number(rxDelaySec) > 0 ? Number(rxDelaySec) : 1));
+  const rx2Raw = Number(rx2AfterRx1Sec);
+  const rx2 = Number.isFinite(rx2Raw) && rx2Raw >= 0 ? rx2Raw : 1;
+  const guardRaw = Number(guardMs);
+  const guard = Number.isFinite(guardRaw) && guardRaw > 0 ? guardRaw : 0;
+  return Math.max(cfg, Math.round(delaySec * 1000 + rx2 * 1000 + guard));
+}
+
+/**
+ * Cuándo puede salir el siguiente downlink clase C.
+ * El silencio post-uplink no consume un turno de TX: si cada uplink sumara `gap`,
+ * la cola se iría al futuro y el comando quedaría pendiente mientras la UI ya lo da por enviado.
+ *
+ * @param {number} nowMs
+ * @param {number} requestedMs
+ * @param {number} quietUntilMs
+ * @param {number} prevTxMs último TX clase C realmente reservado (0 si no hay)
+ * @param {number} gapMs
+ * @returns {number}
+ */
+function nextClassCDownlinkMs(nowMs, requestedMs, quietUntilMs, prevTxMs, gapMs) {
+  const now = Number(nowMs);
+  const n = Number.isFinite(now) ? now : 0;
+  const requested = Number(requestedMs);
+  const quiet = Number(quietUntilMs);
+  const prev = Number(prevTxMs);
+  const gap = Number(gapMs);
+  const floor = Math.max(
+    n,
+    Number.isFinite(requested) ? requested : 0,
+    Number.isFinite(quiet) ? quiet : 0
+  );
+  const g = Number.isFinite(gap) && gap > 0 ? gap : 0;
+  if (!(g > 0) || !(prev > 0)) return floor;
+  return Math.max(floor, prev + g);
+}
+
+/**
  * RxDelay de TX clase A. Join-Accept US915 anuncia 5 s; una sesión con 1 (default SQL)
  * programa RX1 a +1 s y el nodo escucha a +5 s.
  * @param {number|null|undefined} sessionRxDelaySec
@@ -365,6 +416,8 @@ module.exports = {
   classARxStillOpen,
   classCGwFloorMissesClassARx1,
   downlinkPullRespUsesClassCGwFloor,
+  classCImmeQuietMs,
+  nextClassCDownlinkMs,
   resolveClassARxDelaySec,
   shouldSuppressOtaaJoinForLiveSession,
   CLASS_A_UPLINK_FLUSH_PRIORITY,

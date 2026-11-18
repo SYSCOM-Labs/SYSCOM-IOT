@@ -24,6 +24,21 @@ test('classARxStillOpen: RX1 de 1 s no admite un click 2 s después del uplink',
   assert.equal(classARxStillOpen(2500, 1, { windowMode: 'RX2', rx2AfterRx1Sec: 1, slackMs: 300 }), false);
 });
 
+test('clase C imme espera a que cierren RX1 y RX2 en US915', () => {
+  const { classCImmeQuietMs, nextClassCDownlinkMs } = require('../lib/lorawan-class-behavior.cjs');
+  assert.equal(classCImmeQuietMs(2500, 5, 1, 1200), 7200);
+  assert.equal(classCImmeQuietMs(10000, 5, 1, 1200), 10000);
+  assert.equal(classCImmeQuietMs(0, 1, 1, 1200), 3200);
+
+  const now = 120000;
+  const first = nextClassCDownlinkMs(now, now, now + 7200, 0, 4500);
+  assert.equal(first, now + 7200);
+  const second = nextClassCDownlinkMs(now, now, 0, first, 4500);
+  assert.equal(second, first + 4500);
+  const afterQuiet = nextClassCDownlinkMs(first + 10000, first + 10000, first + 10000, first, 4500);
+  assert.equal(afterQuiet, first + 10000);
+});
+
 test('hueco clase C post-uplink + GAP retrasa PULL_RESP más allá de RX1 US915 (5 s)', () => {
   const {
     classCGwFloorMissesClassARx1,

@@ -8,7 +8,8 @@ const { resolveDownlinkDeviceClassForLns } = require('./lib/resolve-downlink-cla
 const {
   classARxStillOpen,
   classAUplinkFlushPriority,
-  downlinkPullRespUsesClassCGwFloor,
+  classCImmeQuietMs,
+  nextClassCDownlinkMs,
   resolveClassARxDelaySec: resolveClassARxDelaySecFromSession,
   shouldSendMacAckOnlyAfterUplink,
   isRetransmittedUplinkFcnt,
@@ -100,6 +101,16 @@ function classARx1DelayUs(rxDelaySec) {
 function resolveClassARxDelaySec(session, gwBandUpper) {
   const isUs = isUs915Plan({ band: gwBandUpper }, null);
   return resolveClassARxDelaySecFromSession(session && session.rxDelaySec, isUs);
+}
+
+/** Espera real antes de un `imme` clase C: al menos hasta que cierren RX1 y RX2. */
+function classCGatewayQuietMs(session) {
+  return classCImmeQuietMs(
+    getClassCPostUplinkQuietMs(),
+    resolveClassARxDelaySec(session, ''),
+    getRx2AfterRx1Sec(),
+    envInt('SYSCOM_LNS_CLASS_C_RX_GUARD_MS', 1200)
+  );
 }
 
 function classARxWindowMode() {
@@ -801,7 +812,9 @@ function createLorawanLnsEngine(ctx) {
    * Ajuste típico UG65 / ráfagas si hay **TOO_LATE / TOO_EARLY**: `SYSCOM_LNS_CLASS_C_TX_GAP_MS=1200`–`2200`.
    * Predeterminado **0** (máxima inmediatez); suba el valor si el concentrador rechaza TX en ráfaga.
    */
-  const classCNextEligibleMsByGw = new Map();
+  const classCQuietUntilByGw = new Map();
+  /** Epoch del último TX clase C reservado. No se mueve con cada uplink. */
+  const classCLastTxMsByGw = new Map();
   /** Último `rxpk.tmst` / wall-time visto en el GW (cualquier nodo), para no programar clase C en el pasado del reloj SX130x. */
   const gwLastRxTmstByKey = new Map();
   const gwLastRxWallMsByKey = new Map();
@@ -845,15 +858,23 @@ function createLorawanLnsEngine(ctx) {
     return Math.max(gwWall, sw || 0);
   }
 
+  function noteClassCGatewayQuiet(userId, gatewayEuiNorm16, untilMs) {
+    const k = gwActivityKey(userId, gatewayEuiNorm16);
+    const until = Number(untilMs) || 0;
+    const prev = classCQuietUntilByGw.get(k) || 0;
+    if (until > prev) classCQuietUntilByGw.set(k, until);
+  }
+
   function scheduleClassCNotBeforeMs(userId, gatewayEuiNorm16, wallFloorMs) {
-    const gap = getClassCTxGapMs();
-    const k = `${String(userId)}:${String(gatewayEuiNorm16 || '').toLowerCase()}`;
-    const now = Date.now();
-    const floor = Math.max(now, wallFloorMs || 0);
-    if (gap <= 0) return floor;
-    const prev = classCNextEligibleMsByGw.get(k) || 0;
-    const eligible = prev > 0 ? Math.max(floor, prev + gap) : floor;
-    classCNextEligibleMsByGw.set(k, eligible);
+    const k = gwActivityKey(userId, gatewayEuiNorm16);
+    const eligible = nextClassCDownlinkMs(
+      Date.now(),
+      wallFloorMs,
+      classCQuietUntilByGw.get(k) || 0,
+      classCLastTxMsByGw.get(k) || 0,
+      getClassCTxGapMs()
+    );
+    classCLastTxMsByGw.set(k, eligible);
     return eligible;
   }
 
@@ -1587,7 +1608,11 @@ function createLorawanLnsEngine(ctx) {
     session.lastRxCodr = rxpk.codr != null ? String(rxpk.codr) : '';
     session.lastRxRfch = rxpk.rfch != null ? Number(rxpk.rfch) : null;
     session.lastUplinkWallMs = Date.now();
-    scheduleClassCNotBeforeMs(ownerUserId, gatewayEuiNorm, Date.now() + getClassCPostUplinkQuietMs());
+    noteClassCGatewayQuiet(
+      ownerUserId,
+      gatewayEuiNorm,
+      Date.now() + classCGatewayQuietMs(session)
+    );
     const uplinkAdr = typeof p.getFCtrlADR === 'function' && p.getFCtrlADR();
     const uplinkSnr = rxpk && rxpk.lsnr != null ? Number(rxpk.lsnr) : null;
     const uplinkConfirmed = p.isConfirmed() && p.getDir() === 'up';
@@ -2155,20 +2180,40 @@ function createLorawanLnsEngine(ctx) {
     let useImme = false;
     let notBeforeMs = 0;
     let classAWindow = 'RX1';
+    let classCOnRx1 = false;
 
     if (cls === 'C') {
-      useImme = true;
       const extraDelay =
         opt.delayMs != null && Number.isFinite(Number(opt.delayMs)) ? Math.max(0, Number(opt.delayMs)) : 0;
-      const quietAfterRx =
-        session.lastUplinkWallMs != null
-          ? Number(session.lastUplinkWallMs) + getClassCPostUplinkQuietMs()
-          : Date.now();
-      notBeforeMs = scheduleClassCNotBeforeMs(
-        userId,
-        gatewayQueueEui,
-        Math.max(Date.now() + extraDelay, quietAfterRx)
-      );
+      const elapsed =
+        session.lastUplinkWallMs == null
+          ? Number.POSITIVE_INFINITY
+          : Date.now() - Number(session.lastUplinkWallMs);
+      const rx1Open =
+        sessionTmst > 0 &&
+        classARxStillOpen(elapsed, rxDelaySec, {
+          windowMode: 'RX1',
+          rx2AfterRx1Sec: getRx2AfterRx1Sec(),
+          slackMs: envInt('SYSCOM_LNS_CLASS_A_TX_SLACK_MS', 300),
+        });
+      if (rx1Open) {
+        /**
+         * El nodo clase C está en SU RX1 (misma frecuencia/DR que un ACK de clase A).
+         * Ahí sí oye el apagado. Un `imme` en esos 5 s lo rechaza el UG65 con TOO_EARLY.
+         */
+        classCOnRx1 = true;
+        useImme = false;
+        classAWindow = 'RX1';
+        notBeforeMs = Date.now() + extraDelay;
+        rxpkStub.tmst = sessionTmst;
+      } else {
+        useImme = true;
+        const quietAfterThis =
+          session.lastUplinkWallMs != null
+            ? Number(session.lastUplinkWallMs) + classCGatewayQuietMs(session)
+            : 0;
+        notBeforeMs = Math.max(Date.now() + extraDelay, quietAfterThis);
+      }
     } else if (cls === 'B') {
       useImme = false;
       const strictB = String(process.env.SYSCOM_LNS_CLASS_B_STRICT_PING || '').trim() === '1';
@@ -2239,7 +2284,7 @@ function createLorawanLnsEngine(ctx) {
       typeof store.lnsGwForceClassCImme === 'function' &&
       store.lnsGwForceClassCImme(gatewayQueueEui);
     const classCScheduledTmst =
-      cls === 'C' && classCUseGatewayTmst() && !gwForceImme && tmstBase > 0;
+      cls === 'C' && !classCOnRx1 && classCUseGatewayTmst() && !gwForceImme && tmstBase > 0;
     if (classCUseGatewayTmst() && cls === 'C' && !gwForceImme && !(tmstBase > 0)) {
       console.warn(
         '[LNS] SYSCOM_LNS_CLASS_C_USE_GATEWAY_TMST=1 pero sin tmst de uplink en sesión; se usa imme para clase C. Tras un uplink con tmst válido se programará por tmst.'
@@ -2250,9 +2295,10 @@ function createLorawanLnsEngine(ctx) {
       imme: useImme,
       classCScheduledTmst,
       rxDelaySec,
-      classAWindow: cls === 'A' && !useImme ? classAWindow : 'RX1',
+      classAWindow: (cls === 'A' || classCOnRx1) && !useImme ? classAWindow : 'RX1',
       band: gwBandU,
     });
+    if (classCOnRx1) pullObj._syscomClassCRx1 = true;
     if (!ackOnly && payloadBuf && payloadBuf.length) {
       const appHex = payloadBuf.toString('hex').toLowerCase();
       /** Identidad de la acción para no encolar otra copia mientras esta siga pending/await_tx_ack. */
@@ -2298,15 +2344,14 @@ function createLorawanLnsEngine(ctx) {
     if (opt.fromUplinkFlush && cls !== 'C') {
       dlPriority = classAUplinkFlushPriority(dlPriority);
     }
+    if (classCOnRx1 && dlPriority < 200) dlPriority = 200;
     /**
-     * El hueco por gateway es solo para clase C `imme` (apagador / TOO_EARLY en UG65).
-     * `processDataUp` ya reservó ese silencio. Si clase A vuelve a llamar
-     * `scheduleClassCNotBeforeMs`, el floor queda en quiet+GAP (~7 s) y RX1 (5 s)
-     * ya cerró → PULL_RESP tarde → TOO_LATE y el medidor no aplica el comando.
+     * Solo el `imme` de clase C espera a que cierren RX1/RX2 y respeta el hueco entre TX.
+     * No volver a reservar aquí si ya se reservó: cada llamada suma `gap` y la cola se va al futuro.
+     * RX1 de este mismo nodo sale ya: el `tmst` es el reloj del uplink, no un `imme`.
      */
-    if (downlinkPullRespUsesClassCGwFloor(cls)) {
-      const gwFloorMs = scheduleClassCNotBeforeMs(userId, gatewayQueueEui, Date.now());
-      notBeforeMs = Math.max(notBeforeMs || 0, gwFloorMs);
+    if (cls === 'C' && !classCOnRx1) {
+      notBeforeMs = scheduleClassCNotBeforeMs(userId, gatewayQueueEui, notBeforeMs || Date.now());
     }
 
     const ackMeta = {
@@ -2558,22 +2603,34 @@ function createLorawanLnsEngine(ctx) {
     const classATmst = Number(session.lastRxTmst) > 0 ? Number(session.lastRxTmst) >>> 0 : 0;
     const classAWall = session.lastUplinkWallMs != null ? Number(session.lastUplinkWallMs) : null;
     const classAStale = classAWall == null || Date.now() - classAWall > maxAge;
+    const classCRx1Still =
+      Boolean(pullObj._syscomClassCRx1) &&
+      classATmst > 0 &&
+      classARxStillOpen(
+        classAWall == null ? Number.POSITIVE_INFINITY : Date.now() - classAWall,
+        resolveClassARxDelaySec(session, gwBandU),
+        {
+          windowMode: 'RX1',
+          rx2AfterRx1Sec: getRx2AfterRx1Sec(),
+          slackMs: envInt('SYSCOM_LNS_CLASS_A_TX_SLACK_MS', 300),
+        }
+      );
 
     const gwForceImme =
       cls === 'C' &&
       gwEui &&
       typeof store.lnsGwForceClassCImme === 'function' &&
       store.lnsGwForceClassCImme(gwEui);
-    if (cls === 'C' && classCUseGatewayTmst() && hasTmst && !tmstStale && !gwForceImme) {
+    if (cls === 'C' && !classCRx1Still && classCUseGatewayTmst() && hasTmst && !tmstStale && !gwForceImme) {
       tx.imme = false;
       tx.tmst = (tmstBase + classCTmstOffsetUs()) >>> 0;
       tx.freq = r2.freq;
       tx.datr = r2.datr;
       if (!omitCodr500) tx.codr = r2.codr;
       if (isUs) tx.rfch = us915DownlinkRfch(tx.freq, tx.rfch, process.env.SYSCOM_LNS_TX_RFCH_IMME_US915);
-    } else if (cls === 'A' && classATmst > 0 && !classAStale) {
+    } else if ((cls === 'A' && classATmst > 0 && !classAStale) || classCRx1Still) {
       const rxDelaySec = resolveClassARxDelaySec(session, gwBandU);
-      const win = classARxWindowMode();
+      const win = classCRx1Still ? 'RX1' : classARxWindowMode();
       tx.imme = false;
       if (win === 'RX2') {
         const afterRx1Sec = getRx2AfterRx1Sec();
