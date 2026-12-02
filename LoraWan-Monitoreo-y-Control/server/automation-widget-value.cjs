@@ -43,6 +43,79 @@ function substituteFieldIdentifiers(expr, rawValue) {
   return expr.replace(new RegExp(FIELD_IDENT_RE.source, 'g'), token);
 }
 
+/**
+ * Igual que `src/utils/widgetFormula.js`: sin `eval` / `new Function`
+ * (la CSP del navegador los bloquea).
+ */
+function evalSafeArithmetic(expr) {
+  const s = String(expr || '').replace(/\s/g, '');
+  if (!s || !/^[0-9+\-*/.eE()]+$/.test(s)) return null;
+  let i = 0;
+
+  function parseExpr() {
+    let left = parseTerm();
+    if (left == null) return null;
+    while (s[i] === '+' || s[i] === '-') {
+      const op = s[i];
+      i += 1;
+      const right = parseTerm();
+      if (right == null) return null;
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseTerm() {
+    let left = parseFactor();
+    if (left == null) return null;
+    while (s[i] === '*' || s[i] === '/') {
+      const op = s[i];
+      i += 1;
+      const right = parseFactor();
+      if (right == null) return null;
+      if (op === '/') {
+        if (right === 0) return null;
+        left /= right;
+      } else {
+        left *= right;
+      }
+    }
+    return left;
+  }
+
+  function parseFactor() {
+    if (s[i] === '+') {
+      i += 1;
+      return parseFactor();
+    }
+    if (s[i] === '-') {
+      i += 1;
+      const v = parseFactor();
+      return v == null ? null : -v;
+    }
+    if (s[i] === '(') {
+      i += 1;
+      const v = parseExpr();
+      if (v == null || s[i] !== ')') return null;
+      i += 1;
+      return v;
+    }
+    return parseNumber();
+  }
+
+  function parseNumber() {
+    const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i));
+    if (!m) return null;
+    i += m[0].length;
+    const n = Number(m[0]);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  const out = parseExpr();
+  if (out == null || i !== s.length || !Number.isFinite(out)) return null;
+  return out;
+}
+
 function applyWidgetFormula(rawValue, expression) {
   let expr0 = normalizeExpression(expression);
   if (!expr0) return null;
@@ -58,14 +131,8 @@ function applyWidgetFormula(rawValue, expression) {
   }
   if (expressionHasFieldIdentifier(expr)) expr = substituteFieldIdentifiers(expr, rawValue);
   const spaced = expr.replace(/\s+/g, ' ').trim();
-  if (!spaced || !/^[0-9+\-*/.eE()]+$/.test(spaced.replace(/\s/g, ''))) return null;
-  try {
-    const fn = new Function(`"use strict"; return (${spaced});`);
-    const out = fn();
-    return typeof out === 'number' && Number.isFinite(out) ? out : null;
-  } catch {
-    return null;
-  }
+  if (!spaced) return null;
+  return evalSafeArithmetic(spaced);
 }
 
 function transformWidgetNumeric(cfg, rawNumber) {

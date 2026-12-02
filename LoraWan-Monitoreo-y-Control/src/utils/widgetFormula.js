@@ -60,6 +60,79 @@ function isSafeNumericExpression(expr) {
 }
 
 /**
+ * Evalúa números y + − * / ( ) ya sustituidos.
+ * No usa `eval` ni `new Function`: la CSP de producción (`script-src 'self'`) los bloquea y la fórmula devolvía null.
+ */
+function evalSafeArithmetic(expr) {
+  const s = String(expr || '').replace(/\s/g, '');
+  if (!s || !isSafeNumericExpression(s)) return null;
+  let i = 0;
+
+  function parseExpr() {
+    let left = parseTerm();
+    if (left == null) return null;
+    while (s[i] === '+' || s[i] === '-') {
+      const op = s[i];
+      i += 1;
+      const right = parseTerm();
+      if (right == null) return null;
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseTerm() {
+    let left = parseFactor();
+    if (left == null) return null;
+    while (s[i] === '*' || s[i] === '/') {
+      const op = s[i];
+      i += 1;
+      const right = parseFactor();
+      if (right == null) return null;
+      if (op === '/') {
+        if (right === 0) return null;
+        left /= right;
+      } else {
+        left *= right;
+      }
+    }
+    return left;
+  }
+
+  function parseFactor() {
+    if (s[i] === '+') {
+      i += 1;
+      return parseFactor();
+    }
+    if (s[i] === '-') {
+      i += 1;
+      const v = parseFactor();
+      return v == null ? null : -v;
+    }
+    if (s[i] === '(') {
+      i += 1;
+      const v = parseExpr();
+      if (v == null || s[i] !== ')') return null;
+      i += 1;
+      return v;
+    }
+    return parseNumber();
+  }
+
+  function parseNumber() {
+    const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i));
+    if (!m) return null;
+    i += m[0].length;
+    const n = Number(m[0]);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  const out = parseExpr();
+  if (out == null || i !== s.length || !Number.isFinite(out)) return null;
+  return out;
+}
+
+/**
  * @param {number | null | undefined} rawValue Valor de entrada cuando la fórmula usa `Valor`; puede ser null si la expresión es solo constantes.
  * @param {string} expression
  * @returns {number | null}
@@ -78,14 +151,7 @@ export function applyWidgetFormula(rawValue, expression) {
   if (expressionHasFieldIdentifier(expr)) expr = substituteFieldIdentifiers(expr, rawValue);
   const spaced = expr.replace(/\s+/g, ' ').trim();
   if (!spaced) return null;
-  if (!isSafeNumericExpression(spaced)) return null;
-  try {
-    const fn = new Function(`"use strict"; return (${spaced});`);
-    const out = fn();
-    return typeof out === 'number' && Number.isFinite(out) ? out : null;
-  } catch {
-    return null;
-  }
+  return evalSafeArithmetic(spaced);
 }
 
 /**
