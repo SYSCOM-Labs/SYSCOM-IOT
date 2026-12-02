@@ -1,9 +1,13 @@
 /**
  * Normaliza y evalúa expresiones aritméticas sencillas para widgets.
  * Placeholder: `Valor` o `(Valor)` (insensible a mayúsculas) → valor de telemetría.
- * También admite fórmulas solo con constantes, p. ej. `(127*10*5)/1000`.
+ * También admite el nombre del campo (`distance/1000`) y fórmulas solo con constantes,
+ * p. ej. `(127*10*5)/1000`.
  * Acepta `×` / `÷` y un `=` final opcional.
  */
+
+/** Nombre suelto (`distance`, `Valor` ya sustituido). No toca el exponente de `1e-3`. */
+const FIELD_IDENT_RE = /(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*/;
 
 function normalizeExpression(expression) {
   if (expression == null || typeof expression !== 'string') return '';
@@ -33,10 +37,21 @@ function injectImplicitValor(expr0) {
   if (/^[*/+]/.test(e)) return `(Valor)${e}`;
   if (/^-/.test(e)) {
     const rest = e.slice(1).trimStart();
-    if (rest && /^[\d.(]/.test(rest)) return e;
+    if (rest && (/^[\d.(]/.test(rest) || FIELD_IDENT_RE.test(rest))) return e;
     return `(Valor)${e}`;
   }
   return e;
+}
+
+function expressionHasFieldIdentifier(expr) {
+  return FIELD_IDENT_RE.test(expr);
+}
+
+/** Cualquier nombre (el campo elegido, un alias, etc.) es el único operando: la telemetría de entrada. */
+function substituteFieldIdentifiers(expr, rawValue) {
+  const literal = String(Number(rawValue));
+  const token = /[eE]/.test(literal) || literal.startsWith('-') ? `(${literal})` : literal;
+  return expr.replace(new RegExp(FIELD_IDENT_RE.source, 'g'), token);
 }
 
 function isSafeNumericExpression(expr) {
@@ -55,11 +70,12 @@ export function applyWidgetFormula(rawValue, expression) {
   if (!hasValorPlaceholder(expr0)) {
     expr0 = injectImplicitValor(expr0);
   }
-  const needsValor = hasValorPlaceholder(expr0);
-  if (needsValor) {
+  const needsInput = hasValorPlaceholder(expr0) || expressionHasFieldIdentifier(expr0);
+  if (needsInput) {
     if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) return null;
   }
-  const expr = needsValor ? substituteValor(expr0, rawValue) : expr0;
+  let expr = hasValorPlaceholder(expr0) ? substituteValor(expr0, rawValue) : expr0;
+  if (expressionHasFieldIdentifier(expr)) expr = substituteFieldIdentifiers(expr, rawValue);
   const spaced = expr.replace(/\s+/g, ' ').trim();
   if (!spaced) return null;
   if (!isSafeNumericExpression(spaced)) return null;

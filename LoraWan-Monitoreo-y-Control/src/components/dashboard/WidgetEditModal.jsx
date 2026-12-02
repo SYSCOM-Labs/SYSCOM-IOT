@@ -33,6 +33,7 @@ import {
   formatValueDateFilterLabel,
   normalizeStreamSeriesConfig,
   resolveTextWidgetRawScalar,
+  invertDisplayedValueOnScale,
   dashboardWidgetBaseId,
   MAX_WIDGET_IMAGE_DATA_URL_CHARS,
 } from './widgetConfigUtils';
@@ -2017,12 +2018,29 @@ export default function WidgetEditModal({
     const t = applyWidgetFormula(base, ex);
     if (t == null || !Number.isFinite(t)) {
       setFormulaProbeLine(
-        `No se pudo evaluar con entrada ≈ ${base}. Usa «(Valor)/10» o la forma corta «/10» (equivale a dividir el valor actual).`
+        `No se pudo evaluar con entrada ≈ ${base}. Usa el nombre del campo («distance/1000»), «(Valor)/1000» o la forma corta «/1000».`
+      );
+      return;
+    }
+    if (draft.gauge?.invertDisplayedValue) {
+      const lo = Number(draft.gauge?.scaleMin);
+      const hi = Number(draft.gauge?.scaleMax);
+      const scaleLo = Number.isFinite(lo) ? lo : 0;
+      const scaleHi = Number.isFinite(hi) && hi > scaleLo ? hi : scaleLo + 100;
+      const shown = invertDisplayedValueOnScale(t, scaleLo, scaleHi);
+      setFormulaProbeLine(
+        `Entrada: ${base} → fórmula: ${t} → valor mostrado (invertido en la escala ${scaleLo}–${scaleHi}): ${shown}`
       );
       return;
     }
     setFormulaProbeLine(`Entrada: ${base} → resultado que verá el widget: ${t}`);
-  }, [draft.data?.formulaExpression, previewFormulaBaseNumber]);
+  }, [
+    draft.data?.formulaExpression,
+    draft.gauge?.invertDisplayedValue,
+    draft.gauge?.scaleMin,
+    draft.gauge?.scaleMax,
+    previewFormulaBaseNumber,
+  ]);
 
   const indicatorSelectValue = useMemo(() => {
     const raw = draft.gauge?.indicatorType || 'numeric';
@@ -3662,10 +3680,11 @@ export default function WidgetEditModal({
           {activeTabResolved === 'formula' && editScope === 'value' && (
             <div className="widget-edit-fields">
               <p className="widget-edit-hint">
-                Usa el valor de telemetría como <strong>Valor</strong> o <strong>(Valor)</strong> en la expresión.
-                Operadores: <code>*</code> <code>/</code> <code>+</code> <code>-</code> y paréntesis; también{' '}
-                <code>×</code> y <code>÷</code>. Puede omitir «Valor» al inicio: <code>/10</code> equivale a{' '}
-                <code>(Valor)/10</code>. Ejemplos: <code>(Valor) / 1000</code>, <code>(127×10×5) / 1000</code>. Puede
+                Usa el valor de telemetría como <strong>Valor</strong> o <strong>(Valor)</strong>, o el nombre del
+                campo (por ejemplo <code>distance/1000</code>). Operadores: <code>*</code> <code>/</code>{' '}
+                <code>+</code> <code>-</code> y paréntesis; también <code>×</code> y <code>÷</code>. Puede omitir
+                «Valor» al inicio: <code>/10</code> equivale a <code>(Valor)/10</code>. Ejemplos:{' '}
+                <code>(Valor) / 1000</code>, <code>distance/1000</code>, <code>(127×10×5) / 1000</code>. Puede
                 terminar en <code>=</code>. Si activó un filtro por fechas en <strong>Datos → Rango de fechas</strong>, la fórmula se
                 aplica al resultado del periodo (suma, incremento, etc.), no a cada muestra.
               </p>

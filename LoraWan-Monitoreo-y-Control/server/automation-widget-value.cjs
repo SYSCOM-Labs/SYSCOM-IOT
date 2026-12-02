@@ -17,6 +17,9 @@ function hasValorPlaceholder(expr) {
   return /\b[Vv]alor\b|\(\s*[Vv]alor\s*\)/.test(expr);
 }
 
+/** Nombre suelto (`distance`). No toca el exponente de `1e-3`. */
+const FIELD_IDENT_RE = /(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*/;
+
 function injectImplicitValor(expr0) {
   const e = expr0.trim();
   if (!e) return e;
@@ -24,25 +27,36 @@ function injectImplicitValor(expr0) {
   if (/^[*/+]/.test(e)) return `(Valor)${e}`;
   if (/^-/.test(e)) {
     const rest = e.slice(1).trimStart();
-    if (rest && /^[\d.(]/.test(rest)) return e;
+    if (rest && (/^[\d.(]/.test(rest) || FIELD_IDENT_RE.test(rest))) return e;
     return `(Valor)${e}`;
   }
   return e;
+}
+
+function expressionHasFieldIdentifier(expr) {
+  return FIELD_IDENT_RE.test(expr);
+}
+
+function substituteFieldIdentifiers(expr, rawValue) {
+  const literal = String(Number(rawValue));
+  const token = /[eE]/.test(literal) || literal.startsWith('-') ? `(${literal})` : literal;
+  return expr.replace(new RegExp(FIELD_IDENT_RE.source, 'g'), token);
 }
 
 function applyWidgetFormula(rawValue, expression) {
   let expr0 = normalizeExpression(expression);
   if (!expr0) return null;
   if (!hasValorPlaceholder(expr0)) expr0 = injectImplicitValor(expr0);
-  const needsValor = hasValorPlaceholder(expr0);
-  if (needsValor) {
+  const needsInput = hasValorPlaceholder(expr0) || expressionHasFieldIdentifier(expr0);
+  if (needsInput) {
     if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) return null;
   }
   let expr = expr0;
-  if (needsValor) {
+  if (hasValorPlaceholder(expr0)) {
     const literal = String(Number(rawValue));
     expr = expr.replace(/\(\s*[Vv]alor\s*\)/g, literal).replace(/\b[Vv]alor\b/g, literal);
   }
+  if (expressionHasFieldIdentifier(expr)) expr = substituteFieldIdentifiers(expr, rawValue);
   const spaced = expr.replace(/\s+/g, ' ').trim();
   if (!spaced || !/^[0-9+\-*/.eE()]+$/.test(spaced.replace(/\s/g, ''))) return null;
   try {
