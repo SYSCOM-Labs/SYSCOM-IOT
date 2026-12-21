@@ -57,6 +57,8 @@ import {
 } from './ValueWidgetDateFilter';
 import BsdWindVaneWidget from './BsdWindVaneWidget';
 import BsdRealisticSwitch from './BsdRealisticSwitch';
+import { ClimateWidgetView } from './BsdClimateWidgetSlot';
+import { normalizeClimateTemps } from '../../utils/wt201ClimateDownlink';
 import { pickSwitchToggleKey, readSwitchOnFromTelemetry } from './switchWidgetUi';
 import { computeVeletaWidgetUiForSlot, resolveWindDirectionScalar } from './windVaneUi';
 import {
@@ -390,6 +392,27 @@ function SwitchWidgetPreview({ downlinkSelectState, draft, liveProps, deviceMode
         <p className="widget-edit-switch-preview__note">Vista previa local (sin telemetría en vivo).</p>
       ) : null}
     </div>
+  );
+}
+
+function ClimateWidgetPreview({ draft }) {
+  const [mode, setMode] = useState('cool');
+  const [selectedTemp, setSelectedTemp] = useState(23);
+  const temps = normalizeClimateTemps(draft.data?.climateTemps);
+  return (
+    <ClimateWidgetView
+      mode={mode}
+      temps={temps}
+      selectedTemp={selectedTemp}
+      roomTemp={24}
+      targetTemp={selectedTemp}
+      reportedMode={mode}
+      busyTemp={null}
+      statusText="Vista previa. En el tablero, el botón envía la consigna con el modo elegido."
+      disabled={false}
+      onModeChange={setMode}
+      onTempClick={setSelectedTemp}
+    />
   );
 }
 
@@ -1196,6 +1219,13 @@ function ModalLivePreviewBlock({
     return (
       <div className={shellClassName(previewShellClear)} style={mergedSurface}>
         <DownlinkWidgetPreview key={previewVisualKey} draft={draft} downlinkSelectState={downlinkSelectState} />
+      </div>
+    );
+  }
+  if (previewBaseDashId === DASH_WIDGET.CLIMATE) {
+    return (
+      <div className={shellClassName(previewShellClear)} style={mergedSurface}>
+        <ClimateWidgetPreview key={previewVisualKey} draft={draft} />
       </div>
     );
   }
@@ -2076,6 +2106,8 @@ export default function WidgetEditModal({
   const showDownlinkDataSection =
     previewBaseDashId === DASH_WIDGET.SWITCH || previewBaseDashId === DASH_WIDGET.DOWNLINK;
 
+  const showClimateDataSection = previewBaseDashId === DASH_WIDGET.CLIMATE;
+
   const showStreamDataSection = previewBaseDashId === DASH_WIDGET.STREAM;
 
   const showBarChartSection = previewBaseDashId === DASH_WIDGET.BAR_CHART;
@@ -2092,6 +2124,7 @@ export default function WidgetEditModal({
   const showDateFilterSection =
     editScope === 'value' &&
     !showDownlinkDataSection &&
+    !showClimateDataSection &&
     !showStreamDataSection &&
     !showBarChartSection &&
     !showImageDataSection &&
@@ -2101,6 +2134,7 @@ export default function WidgetEditModal({
 
   const hideGaugeForWidget =
     showDownlinkDataSection ||
+    showClimateDataSection ||
     showStreamDataSection ||
     showBarChartSection ||
     showTextWidgetSection ||
@@ -2391,6 +2425,9 @@ export default function WidgetEditModal({
     }
     if (dashBaseWid === DASH_WIDGET.DOWNLINK) {
       cfg.data = normalizeDownlinkButtonsForSave(cfg.data || {});
+    }
+    if (dashBaseWid === DASH_WIDGET.CLIMATE) {
+      cfg.data = { ...(cfg.data || {}), climateTemps: normalizeClimateTemps(cfg.data?.climateTemps) };
     }
     if (dashBaseWid === DASH_WIDGET.MAP) {
       cfg.data = cfg.data || {};
@@ -2720,6 +2757,29 @@ export default function WidgetEditModal({
                   onToggleOpen={() => setDateRangeOpen((o) => !o)}
                 />
               ) : null}
+              {showClimateDataSection && (
+                <div className="widget-edit-downlink-block">
+                  <label className="widget-edit-label">Grados de los botones</label>
+                  <p className="widget-edit-hint">
+                    Separados por coma. El switch elige Frío o Caliente; al pulsar un grado se envía la consigna WT201
+                    con ese modo.
+                  </p>
+                  <input
+                    type="text"
+                    className="widget-edit-input"
+                    value={
+                      Array.isArray(draft.data?.climateTemps)
+                        ? draft.data.climateTemps.join(', ')
+                        : draft.data?.climateTemps != null && String(draft.data.climateTemps).trim() !== ''
+                          ? String(draft.data.climateTemps)
+                          : '20, 21, 22, 23, 24, 25'
+                    }
+                    onChange={(e) => update('data.climateTemps', e.target.value)}
+                    onBlur={(e) => update('data.climateTemps', normalizeClimateTemps(e.target.value))}
+                    placeholder="20, 21, 22, 23, 24, 25"
+                  />
+                </div>
+              )}
               {showDownlinkDataSection && (
                 <div className="widget-edit-downlink-block">
                   <label className="widget-edit-label">Downlinks del dispositivo</label>
@@ -3158,7 +3218,7 @@ export default function WidgetEditModal({
                   </button>
                 </div>
               )}
-              {editScope === 'value' && !showDownlinkDataSection && !showStreamDataSection && (
+              {editScope === 'value' && !showDownlinkDataSection && !showClimateDataSection && !showStreamDataSection && (
                 <div className="widget-edit-field-combo">
                   <label className="widget-edit-label">Campo (telemetría del dispositivo)</label>
                   {showPanelDevicePicker && (
@@ -3220,7 +3280,7 @@ export default function WidgetEditModal({
                   </label>
                 </div>
               )}
-              {!showDownlinkDataSection && !showStreamDataSection && (
+              {!showDownlinkDataSection && !showClimateDataSection && !showStreamDataSection && (
                 <>
                   {!showVeletaWidgetSection && (
                     <label className="widget-edit-label">

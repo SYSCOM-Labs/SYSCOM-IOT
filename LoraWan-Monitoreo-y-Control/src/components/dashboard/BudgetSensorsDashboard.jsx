@@ -97,6 +97,7 @@ import WidgetEditModal from './WidgetEditModal';
 import BsdWindVaneWidget from './BsdWindVaneWidget';
 import BsdSwitchWidgetSlot from './BsdSwitchWidgetSlot';
 import BsdDownlinkWidgetSlot from './BsdDownlinkWidgetSlot';
+import BsdClimateWidgetSlot from './BsdClimateWidgetSlot';
 import { computeVeletaWidgetUiForSlot, resolveWindDirectionScalar } from './windVaneUi';
 import CenteredAlertModal from '../CenteredAlertModal';
 import ValueIndicator from './ValueIndicator';
@@ -229,6 +230,8 @@ function widgetGalleryLucideIcon(widgetId) {
       return ToggleLeft;
     case DASH_WIDGET.DOWNLINK:
       return Zap;
+    case DASH_WIDGET.CLIMATE:
+      return Thermometer;
     case DASH_WIDGET.IMAGE:
       return ImageIcon;
     case DASH_WIDGET.MAP:
@@ -6269,6 +6272,17 @@ export default function BudgetSensorsDashboard({
             propertyKey: pk,
             sourceDeviceId: 'dashboard',
           };
+        case DASH_WIDGET.CLIMATE:
+          return {
+            id: 0,
+            name: 'Control de clima',
+            value: 0,
+            unit: '°C',
+            icon: '🌡️',
+            threshold: 30,
+            propertyKey: pk,
+            sourceDeviceId: 'dashboard',
+          };
         case DASH_WIDGET.IMAGE: {
           const imgUrl = imageUrlBySlot[wid];
           return {
@@ -6952,6 +6966,34 @@ export default function BudgetSensorsDashboard({
                 telemetryLivePropsForPanelWidget={telemetryLivePropsForPanelWidget}
                 liveProps={liveProps}
                 downlinkList={downlinkList}
+                panelDevices={panelDevices}
+                credentials={credentials}
+                token={token}
+                isDemo={isDemo}
+                expandTelemetryLive={expandMergedDeviceTelemetryLive}
+                wTitle={wTitle}
+                wTitleStyle={wTitleStyle}
+                mergeShell={mergeShell}
+                dashWidgetChrome={dashWidgetChrome}
+                openDashWidgetEdit={openDashWidgetEdit}
+              />
+              </div>
+            ))}
+
+          {isVis(DASH_WIDGET.CLIMATE) &&
+            dashWidgetSlotIds(DASH_WIDGET.CLIMATE).map((slotId) => (
+              <div key={slotId} {...mergeGridSlotShell(slotId)}>
+              <BsdClimateWidgetSlot
+                slotId={slotId}
+                variant={variant}
+                device={device}
+                controlDeviceId={controlDeviceId}
+                canSendLnsCommands={canSendLnsCommands}
+                dk={dk}
+                widgetConfigs={widgetConfigs}
+                resolveWidgetBoundDeviceId={resolveWidgetBoundDeviceId}
+                telemetryLivePropsForPanelWidget={telemetryLivePropsForPanelWidget}
+                liveProps={liveProps}
                 panelDevices={panelDevices}
                 credentials={credentials}
                 token={token}

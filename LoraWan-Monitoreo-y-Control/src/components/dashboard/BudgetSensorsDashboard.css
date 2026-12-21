@@ -5601,3 +5601,138 @@ body:not(.theme-dark) .bsd-panel-workspace-btn:hover {
   background: #f8fafc;
   color: #0f172a;
 }
+
+.bsd-root .bsd-climate-widget,
+.widget-edit-preview .bsd-climate-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.bsd-root .bsd-climate-body,
+.widget-edit-preview .bsd-climate-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 2px 2px;
+}
+
+.bsd-climate-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--text-muted, #64748b);
+}
+
+.bsd-climate-readout strong {
+  color: var(--text-primary, #0f172a);
+  font-weight: 650;
+}
+
+.bsd-climate-mode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-muted, #64748b);
+}
+
+.bsd-climate-mode .is-active {
+  color: var(--text-primary, #0f172a);
+}
+
+.bsd-climate-switch {
+  position: relative;
+  width: 52px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: #38bdf8;
+  cursor: pointer;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.bsd-climate-switch.is-heat {
+  background: #f97316;
+}
+
+.bsd-climate-switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.bsd-climate-switch__knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+  transition: transform 0.16s ease;
+}
+
+.bsd-climate-switch.is-heat .bsd-climate-switch__knob {
+  transform: translateX(24px);
+}
+
+.bsd-climate-temps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bsd-climate-temp {
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(255, 255, 255, 0.72);
+  color: #0f172a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bsd-climate-body--cool .bsd-climate-temp.is-active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #fff;
+}
+
+.bsd-climate-body--heat .bsd-climate-temp.is-active {
+  background: #ea580c;
+  border-color: #ea580c;
+  color: #fff;
+}
+
+.bsd-climate-temp:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.bsd-climate-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted, #64748b);
+  text-align: center;
+}
+
+body.theme-dark .bsd-climate-temp,
+.theme-dark .bsd-climate-temp {
+  background: rgba(15, 23, 42, 0.55);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+body.theme-dark .bsd-climate-readout strong,
+.theme-dark .bsd-climate-readout strong,
+body.theme-dark .bsd-climate-mode .is-active,
+.theme-dark .bsd-climate-mode .is-active {
+  color: #f8fafc;
+}

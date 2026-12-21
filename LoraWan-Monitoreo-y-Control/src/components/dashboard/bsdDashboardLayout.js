@@ -174,6 +174,8 @@ export function buildModerateBsdGridTemplateForWidget(gridId) {
       return slot({ w: 3, h: 9, minW: 3, minH: 5 });
     case DASH_WIDGET.DOWNLINK:
       return slot({ w: 6, h: 10, minW: 3, minH: 4 });
+    case DASH_WIDGET.CLIMATE:
+      return slot({ w: 4, h: 11, minW: 3, minH: 8 });
     case DASH_WIDGET.PANEL_DEVICE_BAR:
       return slot({ w: 12, h: 5, minW: 4, minH: 3 });
     case DASH_WIDGET.MAP:

@@ -86,6 +86,8 @@ export function panelControlDeviceStorageKey(ownerSegment) {
 export const DASH_WIDGET = {
   SWITCH: 'dw_switch',
   DOWNLINK: 'dw_downlink',
+  /** Termostato WT201: modo frío/calor y botones de consigna. */
+  CLIMATE: 'dw_climate',
   IMAGE: 'dw_image',
   MAP: 'dw_map',
   /** Trayectoria GPS desde historial de telemetría (p. ej. rastreadores LoRaWAN). */
@@ -112,6 +114,7 @@ export const DASH_WIDGET = {
 export const MULTI_INSTANCE_DASH_WIDGETS = new Set([
   DASH_WIDGET.SWITCH,
   DASH_WIDGET.DOWNLINK,
+  DASH_WIDGET.CLIMATE,
   DASH_WIDGET.IMAGE,
   DASH_WIDGET.MAP,
   DASH_WIDGET.TRACKING_MAP,
@@ -214,6 +217,12 @@ export function getDashboardWidgetMenuEntries() {
       id: DASH_WIDGET.DOWNLINK,
       label: 'Downlink',
       description: 'Botones para enviar comandos configurados al dispositivo.',
+      category: 'controls',
+    },
+    {
+      id: DASH_WIDGET.CLIMATE,
+      label: 'Control de clima',
+      description: 'Switch frío/calor y botones de grados. Envía la consigna WT201 con el modo elegido.',
       category: 'controls',
     },
     {
