@@ -11,6 +11,8 @@ const DEFAULT_CLIMATE_RULE = {
   enabled: false,
   coolAtOrAbove: 25,
   heatAtOrBelow: 20,
+  coolTargetTemp: 23,
+  heatTargetTemp: 21,
   targetTemp: 22,
 };
 
@@ -22,11 +24,21 @@ function clampClimateRuleTemp(raw, fallback) {
 
 function normalizeClimateRule(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
+  const legacyTarget = src.targetTemp == null || src.targetTemp === ''
+    ? null
+    : clampClimateRuleTemp(src.targetTemp, DEFAULT_CLIMATE_RULE.targetTemp);
   return {
     enabled: src.enabled === true || src.enabled === 1 || src.enabled === '1' || src.enabled === 'true',
     coolAtOrAbove: clampClimateRuleTemp(src.coolAtOrAbove, DEFAULT_CLIMATE_RULE.coolAtOrAbove),
     heatAtOrBelow: clampClimateRuleTemp(src.heatAtOrBelow, DEFAULT_CLIMATE_RULE.heatAtOrBelow),
-    targetTemp: clampClimateRuleTemp(src.targetTemp, DEFAULT_CLIMATE_RULE.targetTemp),
+    coolTargetTemp: clampClimateRuleTemp(
+      src.coolTargetTemp,
+      legacyTarget ?? DEFAULT_CLIMATE_RULE.coolTargetTemp
+    ),
+    heatTargetTemp: clampClimateRuleTemp(
+      src.heatTargetTemp,
+      legacyTarget ?? DEFAULT_CLIMATE_RULE.heatTargetTemp
+    ),
   };
 }
 
@@ -39,8 +51,8 @@ function evaluateClimateRule(rawRule, roomTemp) {
   if (!(rule.coolAtOrAbove > rule.heatAtOrBelow)) return null;
   const temp = Number(roomTemp);
   if (!Number.isFinite(temp)) return null;
-  if (temp >= rule.coolAtOrAbove) return { mode: 'cool', targetTemp: rule.targetTemp };
-  if (temp <= rule.heatAtOrBelow) return { mode: 'heat', targetTemp: rule.targetTemp };
+  if (temp >= rule.coolAtOrAbove) return { mode: 'cool', targetTemp: rule.coolTargetTemp };
+  if (temp <= rule.heatAtOrBelow) return { mode: 'heat', targetTemp: rule.heatTargetTemp };
   return null;
 }
 

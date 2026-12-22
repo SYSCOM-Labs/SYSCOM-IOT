@@ -717,7 +717,13 @@ body:not(.theme-dark) .widget-edit-preview-dash-note {
 .widget-edit-climate-rule {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
+}
+
+.widget-edit-climate-rule-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .widget-edit-climate-rule label {

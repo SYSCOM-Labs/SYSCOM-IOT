@@ -267,7 +267,7 @@ export default function BsdClimateWidgetSlot({
               : !targetDeviceId
                 ? 'Vincula un dispositivo a este widget.'
                 : climateRule.enabled
-                  ? `Regla activa: a ${climateRule.coolAtOrAbove} °C o más pasa a frío; a ${climateRule.heatAtOrBelow} °C o menos pasa a caliente, hasta ${climateRule.targetTemp} °C.`
+                  ? `Regla activa: a ${climateRule.coolAtOrAbove} °C o más pasa a frío hasta ${climateRule.coolTargetTemp} °C; a ${climateRule.heatAtOrBelow} °C o menos pasa a caliente hasta ${climateRule.heatTargetTemp} °C.`
                   : 'Elige Frío o Caliente y pulsa los grados.')
         }
         disabled={disabled}

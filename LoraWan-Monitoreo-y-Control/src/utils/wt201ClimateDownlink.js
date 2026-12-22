@@ -6,11 +6,13 @@
 
 export const DEFAULT_CLIMATE_TEMPS = [20, 21, 22, 23, 24, 25];
 
-/** Regla de ejemplo: a 25 °C o más enfría; a 20 °C o menos calienta, hasta la consigna deseada. */
+/** Regla de ejemplo: a 25 °C o más enfría hasta 23 °C; a 20 °C o menos calienta hasta 21 °C. */
 export const DEFAULT_CLIMATE_RULE = {
   enabled: false,
   coolAtOrAbove: 25,
   heatAtOrBelow: 20,
+  coolTargetTemp: 23,
+  heatTargetTemp: 21,
   targetTemp: 22,
 };
 
@@ -96,20 +98,31 @@ function clampClimateRuleTemp(raw, fallback) {
 
 /**
  * @param {unknown} raw
- * @returns {{ enabled: boolean, coolAtOrAbove: number, heatAtOrBelow: number, targetTemp: number }}
+ * @returns {{ enabled: boolean, coolAtOrAbove: number, heatAtOrBelow: number, coolTargetTemp: number, heatTargetTemp: number }}
  */
 export function normalizeClimateRule(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
+  const legacyTarget = src.targetTemp == null || src.targetTemp === ''
+    ? null
+    : clampClimateRuleTemp(src.targetTemp, DEFAULT_CLIMATE_RULE.targetTemp);
   return {
     enabled: src.enabled === true || src.enabled === 1 || src.enabled === '1' || src.enabled === 'true',
     coolAtOrAbove: clampClimateRuleTemp(src.coolAtOrAbove, DEFAULT_CLIMATE_RULE.coolAtOrAbove),
     heatAtOrBelow: clampClimateRuleTemp(src.heatAtOrBelow, DEFAULT_CLIMATE_RULE.heatAtOrBelow),
-    targetTemp: clampClimateRuleTemp(src.targetTemp, DEFAULT_CLIMATE_RULE.targetTemp),
+    coolTargetTemp: clampClimateRuleTemp(
+      src.coolTargetTemp,
+      legacyTarget ?? DEFAULT_CLIMATE_RULE.coolTargetTemp
+    ),
+    heatTargetTemp: clampClimateRuleTemp(
+      src.heatTargetTemp,
+      legacyTarget ?? DEFAULT_CLIMATE_RULE.heatTargetTemp
+    ),
   };
 }
 
 /**
  * Decide el modo cuando la temperatura ambiente cruza los umbrales.
+ * Cada modo lleva su propia consigna para que el equipo se detenga ahí.
  * Entre ambos umbrales no cambia nada.
  * @param {unknown} rawRule
  * @param {unknown} roomTemp
@@ -121,8 +134,8 @@ export function evaluateClimateRule(rawRule, roomTemp) {
   if (!(rule.coolAtOrAbove > rule.heatAtOrBelow)) return null;
   const temp = Number(roomTemp);
   if (!Number.isFinite(temp)) return null;
-  if (temp >= rule.coolAtOrAbove) return { mode: 'cool', targetTemp: rule.targetTemp };
-  if (temp <= rule.heatAtOrBelow) return { mode: 'heat', targetTemp: rule.targetTemp };
+  if (temp >= rule.coolAtOrAbove) return { mode: 'cool', targetTemp: rule.coolTargetTemp };
+  if (temp <= rule.heatAtOrBelow) return { mode: 'heat', targetTemp: rule.heatTargetTemp };
   return null;
 }
 

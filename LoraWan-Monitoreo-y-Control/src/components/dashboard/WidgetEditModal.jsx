@@ -2799,8 +2799,8 @@ export default function WidgetEditModal({
                     <label className="widget-edit-label">Regla de temperatura</label>
                     <p className="widget-edit-hint">
                       Al guardar, el servidor aplica la regla con cada lectura. Si el ambiente llega al umbral alto,
-                      cambia a frío; si baja al umbral bajo, cambia a caliente. En ambos casos lleva el equipo a la
-                      temperatura deseada.
+                      cambia a frío y se detiene en la temperatura deseada de frío. Si baja al umbral bajo, cambia a
+                      caliente y se detiene en la temperatura deseada de caliente.
                     </p>
                     <label className="widget-edit-check">
                       <input
@@ -2811,45 +2811,62 @@ export default function WidgetEditModal({
                       <span>Activar regla</span>
                     </label>
                     <div className="widget-edit-climate-rule">
-                      <label>
-                        Si la temperatura es mayor o igual a
-                        <input
-                          type="number"
-                          className="widget-edit-input"
-                          min={5}
-                          max={35}
-                          value={rule.coolAtOrAbove}
-                          disabled={!rule.enabled}
-                          onChange={(e) => patchRule({ coolAtOrAbove: e.target.value })}
-                        />
-                        °C, cambia a modo frío
-                      </label>
-                      <label>
-                        Si la temperatura es menor o igual a
-                        <input
-                          type="number"
-                          className="widget-edit-input"
-                          min={5}
-                          max={35}
-                          value={rule.heatAtOrBelow}
-                          disabled={!rule.enabled}
-                          onChange={(e) => patchRule({ heatAtOrBelow: e.target.value })}
-                        />
-                        °C, cambia a modo caliente
-                      </label>
-                      <label>
-                        Temperatura deseada
-                        <input
-                          type="number"
-                          className="widget-edit-input"
-                          min={5}
-                          max={35}
-                          value={rule.targetTemp}
-                          disabled={!rule.enabled}
-                          onChange={(e) => patchRule({ targetTemp: e.target.value })}
-                        />
-                        °C
-                      </label>
+                      <div className="widget-edit-climate-rule-mode">
+                        <label>
+                          Si la temperatura es mayor o igual a
+                          <input
+                            type="number"
+                            className="widget-edit-input"
+                            min={5}
+                            max={35}
+                            value={rule.coolAtOrAbove}
+                            disabled={!rule.enabled}
+                            onChange={(e) => patchRule({ coolAtOrAbove: e.target.value })}
+                          />
+                          °C, cambia a modo frío
+                        </label>
+                        <label>
+                          Temperatura deseada en frío
+                          <input
+                            type="number"
+                            className="widget-edit-input"
+                            min={5}
+                            max={35}
+                            value={rule.coolTargetTemp}
+                            disabled={!rule.enabled}
+                            onChange={(e) => patchRule({ coolTargetTemp: e.target.value })}
+                          />
+                          °C
+                        </label>
+                      </div>
+                      <div className="widget-edit-climate-rule-mode">
+                        <label>
+                          Si la temperatura es menor o igual a
+                          <input
+                            type="number"
+                            className="widget-edit-input"
+                            min={5}
+                            max={35}
+                            value={rule.heatAtOrBelow}
+                            disabled={!rule.enabled}
+                            onChange={(e) => patchRule({ heatAtOrBelow: e.target.value })}
+                          />
+                          °C, cambia a modo caliente
+                        </label>
+                        <label>
+                          Temperatura deseada en caliente
+                          <input
+                            type="number"
+                            className="widget-edit-input"
+                            min={5}
+                            max={35}
+                            value={rule.heatTargetTemp}
+                            disabled={!rule.enabled}
+                            onChange={(e) => patchRule({ heatTargetTemp: e.target.value })}
+                          />
+                          °C
+                        </label>
+                      </div>
                     </div>
                   </div>
                 );
