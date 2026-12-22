@@ -2140,6 +2140,7 @@ function sendHttpResponseAfterLnsAppDownlinkEnqueue(res, userId, r, meta) {
 const smtpMail = require('./lib/smtp-mail.cjs');
 const appTimezone = require('./lib/app-timezone.cjs');
 const automationRunner = require('./automation-runner');
+const climateRuleRunner = require('./climate-rule-runner');
 automationRunner.configure({
   store,
   tryLnsAppDownlinkEnqueue,
@@ -2152,11 +2153,22 @@ automationRunner.configure({
   smtpMail,
 });
 smtpMail.startSmtpQueueWorker(store);
+climateRuleRunner.configure({
+  store,
+  tryLnsAppDownlinkEnqueue,
+  appendDownlinkLog,
+  insertUiEventWithStream,
+});
 store.setAutomationTelemetryHook((payload) => {
   try {
     automationRunner.onTelemetry(payload);
   } catch (e) {
     console.warn('[automation] telemetry hook:', e && e.message);
+  }
+  try {
+    climateRuleRunner.onTelemetry(payload);
+  } catch (e) {
+    console.warn('[climate-rule] telemetry hook:', e && e.message);
   }
 });
 

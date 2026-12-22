@@ -6,6 +6,14 @@
 
 export const DEFAULT_CLIMATE_TEMPS = [20, 21, 22, 23, 24, 25];
 
+/** Regla de ejemplo: a 25 °C o más enfría; a 20 °C o menos calienta, hasta la consigna deseada. */
+export const DEFAULT_CLIMATE_RULE = {
+  enabled: false,
+  coolAtOrAbove: 25,
+  heatAtOrBelow: 20,
+  targetTemp: 22,
+};
+
 const MODE_BYTE = { heat: 0, cool: 2 };
 
 /**
@@ -78,6 +86,44 @@ export function readClimateNumber(props, key) {
   if (raw == null || raw === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
+}
+
+function clampClimateRuleTemp(raw, fallback) {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(35, Math.max(5, n));
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {{ enabled: boolean, coolAtOrAbove: number, heatAtOrBelow: number, targetTemp: number }}
+ */
+export function normalizeClimateRule(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    enabled: src.enabled === true || src.enabled === 1 || src.enabled === '1' || src.enabled === 'true',
+    coolAtOrAbove: clampClimateRuleTemp(src.coolAtOrAbove, DEFAULT_CLIMATE_RULE.coolAtOrAbove),
+    heatAtOrBelow: clampClimateRuleTemp(src.heatAtOrBelow, DEFAULT_CLIMATE_RULE.heatAtOrBelow),
+    targetTemp: clampClimateRuleTemp(src.targetTemp, DEFAULT_CLIMATE_RULE.targetTemp),
+  };
+}
+
+/**
+ * Decide el modo cuando la temperatura ambiente cruza los umbrales.
+ * Entre ambos umbrales no cambia nada.
+ * @param {unknown} rawRule
+ * @param {unknown} roomTemp
+ * @returns {{ mode: 'heat' | 'cool', targetTemp: number } | null}
+ */
+export function evaluateClimateRule(rawRule, roomTemp) {
+  const rule = normalizeClimateRule(rawRule);
+  if (!rule.enabled) return null;
+  if (!(rule.coolAtOrAbove > rule.heatAtOrBelow)) return null;
+  const temp = Number(roomTemp);
+  if (!Number.isFinite(temp)) return null;
+  if (temp >= rule.coolAtOrAbove) return { mode: 'cool', targetTemp: rule.targetTemp };
+  if (temp <= rule.heatAtOrBelow) return { mode: 'heat', targetTemp: rule.targetTemp };
+  return null;
 }
 
 /**

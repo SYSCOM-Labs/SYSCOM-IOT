@@ -58,7 +58,7 @@ import {
 import BsdWindVaneWidget from './BsdWindVaneWidget';
 import BsdRealisticSwitch from './BsdRealisticSwitch';
 import { ClimateWidgetView } from './BsdClimateWidgetSlot';
-import { normalizeClimateTemps } from '../../utils/wt201ClimateDownlink';
+import { normalizeClimateRule, normalizeClimateTemps } from '../../utils/wt201ClimateDownlink';
 import { pickSwitchToggleKey, readSwitchOnFromTelemetry } from './switchWidgetUi';
 import { computeVeletaWidgetUiForSlot, resolveWindDirectionScalar } from './windVaneUi';
 import {
@@ -2427,7 +2427,18 @@ export default function WidgetEditModal({
       cfg.data = normalizeDownlinkButtonsForSave(cfg.data || {});
     }
     if (dashBaseWid === DASH_WIDGET.CLIMATE) {
-      cfg.data = { ...(cfg.data || {}), climateTemps: normalizeClimateTemps(cfg.data?.climateTemps) };
+      const bound =
+        cfg.data?.panelBoundDeviceId != null && String(cfg.data.panelBoundDeviceId).trim()
+          ? String(cfg.data.panelBoundDeviceId).trim()
+          : panelFallbackDeviceId != null && String(panelFallbackDeviceId).trim()
+            ? String(panelFallbackDeviceId).trim()
+            : '';
+      cfg.data = {
+        ...(cfg.data || {}),
+        climateTemps: normalizeClimateTemps(cfg.data?.climateTemps),
+        climateRule: normalizeClimateRule(cfg.data?.climateRule),
+        ...(bsdDashboardVariant === 'panel' && bound ? { panelBoundDeviceId: bound } : {}),
+      };
     }
     if (dashBaseWid === DASH_WIDGET.MAP) {
       cfg.data = cfg.data || {};
@@ -2780,6 +2791,69 @@ export default function WidgetEditModal({
                   />
                 </div>
               )}
+              {showClimateDataSection && (() => {
+                const rule = normalizeClimateRule(draft.data?.climateRule);
+                const patchRule = (patch) => update('data.climateRule', { ...rule, ...patch });
+                return (
+                  <div className="widget-edit-downlink-block">
+                    <label className="widget-edit-label">Regla de temperatura</label>
+                    <p className="widget-edit-hint">
+                      Al guardar, el servidor aplica la regla con cada lectura. Si el ambiente llega al umbral alto,
+                      cambia a frío; si baja al umbral bajo, cambia a caliente. En ambos casos lleva el equipo a la
+                      temperatura deseada.
+                    </p>
+                    <label className="widget-edit-check">
+                      <input
+                        type="checkbox"
+                        checked={rule.enabled}
+                        onChange={(e) => patchRule({ enabled: e.target.checked })}
+                      />
+                      <span>Activar regla</span>
+                    </label>
+                    <div className="widget-edit-climate-rule">
+                      <label>
+                        Si la temperatura es mayor o igual a
+                        <input
+                          type="number"
+                          className="widget-edit-input"
+                          min={5}
+                          max={35}
+                          value={rule.coolAtOrAbove}
+                          disabled={!rule.enabled}
+                          onChange={(e) => patchRule({ coolAtOrAbove: e.target.value })}
+                        />
+                        °C, cambia a modo frío
+                      </label>
+                      <label>
+                        Si la temperatura es menor o igual a
+                        <input
+                          type="number"
+                          className="widget-edit-input"
+                          min={5}
+                          max={35}
+                          value={rule.heatAtOrBelow}
+                          disabled={!rule.enabled}
+                          onChange={(e) => patchRule({ heatAtOrBelow: e.target.value })}
+                        />
+                        °C, cambia a modo caliente
+                      </label>
+                      <label>
+                        Temperatura deseada
+                        <input
+                          type="number"
+                          className="widget-edit-input"
+                          min={5}
+                          max={35}
+                          value={rule.targetTemp}
+                          disabled={!rule.enabled}
+                          onChange={(e) => patchRule({ targetTemp: e.target.value })}
+                        />
+                        °C
+                      </label>
+                    </div>
+                  </div>
+                );
+              })()}
               {showDownlinkDataSection && (
                 <div className="widget-edit-downlink-block">
                   <label className="widget-edit-label">Downlinks del dispositivo</label>

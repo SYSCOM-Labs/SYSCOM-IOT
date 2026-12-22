@@ -7,6 +7,7 @@ import {
   WT201_CLIMATE_ENABLE_HEX,
   climateControlIsDisabled,
   encodeWt201ClimateSetpoint,
+  normalizeClimateRule,
   normalizeClimateTemps,
   readClimateModeFromTelemetry,
   readClimateNumber,
@@ -130,6 +131,10 @@ export default function BsdClimateWidgetSlot({
 
   const temps = useMemo(
     () => normalizeClimateTemps(widgetConfigs[dk(slotId)]?.data?.climateTemps),
+    [widgetConfigs, dk, slotId]
+  );
+  const climateRule = useMemo(
+    () => normalizeClimateRule(widgetConfigs[dk(slotId)]?.data?.climateRule),
     [widgetConfigs, dk, slotId]
   );
 
@@ -261,7 +266,9 @@ export default function BsdClimateWidgetSlot({
               ? 'Inicia sesión para enviar comandos LoRaWAN.'
               : !targetDeviceId
                 ? 'Vincula un dispositivo a este widget.'
-                : 'Elige Frío o Caliente y pulsa los grados.')
+                : climateRule.enabled
+                  ? `Regla activa: a ${climateRule.coolAtOrAbove} °C o más pasa a frío; a ${climateRule.heatAtOrBelow} °C o menos pasa a caliente, hasta ${climateRule.targetTemp} °C.`
+                  : 'Elige Frío o Caliente y pulsa los grados.')
         }
         disabled={disabled}
         onModeChange={handleModeChange}

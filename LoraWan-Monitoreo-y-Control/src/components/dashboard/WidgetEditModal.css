@@ -705,6 +705,35 @@ body:not(.theme-dark) .widget-edit-preview-dash-note {
   border-bottom: none;
 }
 
+.widget-edit-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.widget-edit-climate-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.widget-edit-climate-rule label {
+  display: grid;
+  grid-template-columns: 1fr 72px auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.widget-edit-climate-rule .widget-edit-input {
+  margin-top: 0;
+  width: 72px;
+}
+
 .widget-edit-input {
   padding: 10px 14px;
   border: 1px solid rgba(99, 102, 241, 0.35);
